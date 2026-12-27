@@ -60,6 +60,7 @@
         var stationLayers = {};
         var fovPerStation = {}; // Has keys station name, only FOV for 100km
         var stationMarkerLayer;
+        var stationRangeLayer;
         var establishedShowers = JSON.parse(establishedStr);
         var camsMode = false;
 
@@ -207,13 +208,30 @@
         }
 
         function highlightStation() {
-            var stationid = document.getElementById("stationSearch").value;
-            console.log("Highlighting " + stationid);
+            var stationid = document.getElementById("stationSearch").value.trim();
+            stationRangeLayer.clearLayers();
             deselectAllStations();
+            if (!Object.prototype.hasOwnProperty.call(stationLayers, stationid)) {
+                return;
+            }
             selectStations([stationid]);
-            if (stationid in stationLayers) {
-                selectFov([stationid], false);
-                mymap.panTo(stationLayers[stationid][0].getBounds().getCenter());
+            selectFov([stationid], false);
+
+            var center = stationLayers[stationid][0].getLatLng();
+            var range = L.circle(center, {
+                radius: 600000,
+                color: "#f83",
+                weight: 2,
+                fill: false,
+                interactive: false
+            });
+            // Fit on first display, even if the range layer is hidden during the search.
+            range.once("add", function () {
+                mymap.fitBounds(range.getBounds(), {padding: [12, 12], maxZoom: mymap.getZoom(), animate: false});
+            });
+            range.addTo(stationRangeLayer);
+            if (!mymap.hasLayer(stationRangeLayer)) {
+                mymap.panTo(center);
             }
         }
 
@@ -793,6 +811,9 @@
                     });
 
                     locations.addTo(layer);
+                    if (document.getElementById("stationSearch").value) {
+                        highlightStation();
+                    }
                 });
                 layer.on("add", reorderLayers);
             }
@@ -805,9 +826,11 @@
                 makeGeoJsonLayer(stationMarkerLayer, "rms-sites.json");
             }
             stationMarkerLayer.addTo(mymap);
+            stationRangeLayer = L.layerGroup().addTo(mymap);
 
             L.control.layers( {}, {
                 "Stations": stationMarkerLayer,
+                "Station radius (600 km)": stationRangeLayer,
                 "Meteors": meteorLayer,
                 "Fields of view 100km": fovLayers[100],
                 "Fields of view 70km": fovLayers[70],
